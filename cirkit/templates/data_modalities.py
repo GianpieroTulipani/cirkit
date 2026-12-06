@@ -8,7 +8,10 @@ from torch import Tensor
 
 from cirkit.symbolic.circuit import Circuit
 from cirkit.symbolic.parameters import ParameterFactory, mixing_weight_factory
-from cirkit.templates.initialization import DataDrivenInitialization, initialize_parameters
+from cirkit.templates.initialization import (
+    DataDrivenInitialization,
+    initialize_parameters,
+)
 from cirkit.templates.region_graph import (
     ChowLiuTree,
     LinearTree,
@@ -210,7 +213,7 @@ def _build_tabular_region_graph(
 
 def image_data(  # pylint: disable=too-many-arguments
     image_shape: tuple[int, int, int],
-    region_graph: ImageRegionGraph = "quad-graph",
+    region_graph: ImageRegionGraph | RegionGraph = "quad-graph",
     *,
     input_layer: InputLayerName,
     num_input_units: int,
@@ -313,7 +316,7 @@ def image_data(  # pylint: disable=too-many-arguments
             f" but found {image_shape}"
         )
 
-    if region_graph not in get_args(ImageRegionGraph):
+    if region_graph not in get_args(ImageRegionGraph) and not isinstance(region_graph, RegionGraph):
         raise ValueError(f"Unknown region graph called {region_graph}")
     if input_layer not in get_args(InputLayerName):
         raise ValueError(f"Unknown input layer called {input_layer}")
@@ -326,7 +329,11 @@ def image_data(  # pylint: disable=too-many-arguments
         raise ValueError("Full input sharing requires categorical inputs")
 
     multichannel = input_sharing == "full" and image_shape[0] > 1
-    if multichannel and region_graph not in ("quad-graph", "quad-tree-2", "quad-tree-4"):
+    if multichannel and region_graph not in (
+        "quad-graph",
+        "quad-tree-2",
+        "quad-tree-4",
+    ):
         raise ValueError("Multichannel input sharing requires a QuadGraph or QuadTree")
     estimation_data = None
     if initialization is not None:
@@ -338,15 +345,18 @@ def image_data(  # pylint: disable=too-many-arguments
             raise ValueError("Data-driven initialization requires a data tensor")
         estimation_data = _flatten_image_data(data, image_shape)
 
-    rg = _build_image_region_graph(
-        image_shape,
-        region_graph,
-        input_layer=input_layer,
-        data=data,
-        num_bins=num_bins,
-        mi_chunk_size=mi_chunk_size,
-        validate_initialization=initialization is not None,
-    )
+    if isinstance(region_graph, RegionGraph):
+        rg = region_graph
+    else:
+        rg = _build_image_region_graph(
+            image_shape,
+            region_graph,
+            input_layer=input_layer,
+            data=data,
+            num_bins=num_bins,
+            mi_chunk_size=mi_chunk_size,
+            validate_initialization=initialization is not None,
+        )
 
     # Get the input layer factory
     input_kwargs: dict[str, Any]
